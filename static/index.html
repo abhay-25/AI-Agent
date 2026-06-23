@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Agent AI Orchestrator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Top Header ── */
+    header {
+      padding: 12px 20px;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 16px; font-weight: 600; color: #fff; }
+    header .subtitle { font-size: 12px; color: #7a7f9a; }
+
+    /* ── Body layout ── */
+    .layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Left Sidebar ── */
+    aside {
+      width: 240px;
+      background: #13151f;
+      border-right: 1px solid #2a2d3a;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow-y: auto;
+    }
+    .sidebar-title {
+      padding: 14px 16px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: #555a78;
+    }
+    .agent-card {
+      margin: 4px 10px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #2a2d3a;
+      background: #1a1d2b;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .agent-card:hover { background: #1e2235; border-color: #3b4060; }
+    .agent-card.active { border-color: #3b5bdb; background: #1a2540; }
+    .agent-card-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .agent-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .agent-card[data-agent="orchestrator"] .agent-dot { background: #a78bfa; }
+    .agent-card[data-agent="greeting"]    .agent-dot { background: #34d399; }
+    .agent-card[data-agent="calculator"]  .agent-dot { background: #f59e0b; }
+    .agent-card[data-agent="data"]        .agent-dot { background: #60a5fa; }
+    .agent-name { font-size: 13px; font-weight: 600; color: #d0d4f0; }
+    .agent-desc { font-size: 11px; color: #6b7094; line-height: 1.4; }
+    .agent-keywords {
+      display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;
+    }
+    .kw {
+      font-size: 10px; padding: 2px 6px; border-radius: 6px;
+      background: #1e2235; border: 1px solid #2e3347; color: #8891b8;
+    }
+
+    /* ── Main area ── */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      background: #14161f;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+    .tab {
+      padding: 12px 24px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #6b7094;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      user-select: none;
+    }
+    .tab:hover { color: #b0b8d8; }
+    .tab.active { color: #fff; border-bottom-color: #3b5bdb; }
+    .tab .tab-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+    }
+    .tab[data-tab="orchestrator"] .tab-dot { background: #a78bfa; }
+    .tab[data-tab="calculator"]  .tab-dot  { background: #f59e0b; }
+    .tab[data-tab="data"]        .tab-dot  { background: #60a5fa; }
+
+    /* ── Tab panels ── */
+    .panel { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .panel.active { display: flex; }
+
+    /* ── Chat area ── */
+    .chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: #3a3f58;
+    }
+    .empty-state .icon { font-size: 36px; margin-bottom: 10px; }
+    .empty-state p { font-size: 13px; }
+
+    /* ── Messages ── */
+    .msg { display: flex; gap: 10px; }
+    .msg.user { flex-direction: row-reverse; align-self: flex-end; max-width: 75%; }
+    .msg.ai   { align-self: flex-start; max-width: 80%; }
+
+    .avatar {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 14px;
+    }
+    .msg.user .avatar { background: #1d4ed8; }
+    .msg.ai   .avatar { background: #1e3a5f; }
+
+    .bubble {
+      padding: 12px 16px; border-radius: 16px;
+      font-size: 14px; line-height: 1.6;
+      white-space: pre-wrap; word-break: break-word;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+    .msg.user .bubble {
+      background: #2563eb;
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.ai .bubble {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-bottom-left-radius: 4px;
+    }
+    .meta {
+      font-size: 11px; color: #64748b; margin-top: 5px;
+      display: flex; gap: 8px; align-items: center;
+    }
+    .agent-tag {
+      padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 600;
+    }
+    .tag-orchestrator { background: #2e1065; color: #d8b4fe; }
+    .tag-calculator   { background: #431407; color: #fde68a; }
+    .tag-data         { background: #0c2a4a; color: #93c5fd; }
+    .tag-none         { background: #450a0a; color: #fca5a5; }
+
+    /* Steps accordion */
+    .steps-toggle {
+      font-size: 11px; color: #64748b; cursor: pointer;
+      margin-top: 6px; user-select: none;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .steps-toggle:hover { color: #7a80aa; }
+    .steps-list {
+      display: none; margin-top: 6px;
+      border-left: 2px solid #2a2d3a; padding-left: 10px;
+    }
+    .steps-list.open { display: block; }
+    .step-item {
+      font-size: 11px; color: #6b7090; font-family: monospace;
+      padding: 3px 0; line-height: 1.4;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .step-item.tool-call   { color: #7dd3fc; }
+    .step-item.tool-result { color: #86efac; }
+
+    /* Typing dots */
+    .typing .bubble { padding: 14px 16px; }
+    .dots span {
+      display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+      background: #4a4f6a; margin: 0 2px;
+      animation: blink 1.2s infinite;
+    }
+    .dots span:nth-child(2) { animation-delay: .2s; }
+    .dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink {
+      0%, 80%, 100% { opacity: .2; transform: scale(.85); }
+      40%           { opacity: 1;  transform: scale(1.1); }
+    }
+
+    /* ── Input bar ── */
+    .input-bar {
+      padding: 14px 20px;
+      background: #14161f;
+      border-top: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+    .input-form { display: flex; gap: 10px; }
+    textarea.query-input {
+      flex: 1;
+      background: #1e2130; border: 1px solid #2e3347; border-radius: 10px;
+      padding: 10px 14px; color: #e0e0e0; font-size: 13px; font-family: inherit;
+      outline: none; resize: none; min-height: 42px; max-height: 120px;
+      transition: border-color .2s;
+    }
+    textarea.query-input:focus { border-color: #3b5bdb; }
+    textarea.query-input::placeholder { color: #3a3f58; }
+    .send-btn {
+      background: #2563eb; color: #fff; border: none; border-radius: 10px;
+      padding: 10px 18px; font-size: 13px; font-weight: 500; cursor: pointer;
+      align-self: flex-end; height: 42px; transition: background .2s, opacity .2s;
+      white-space: nowrap;
+    }
+    .send-btn:hover:not(:disabled) { background: #1d4ed8; }
+    .send-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .hint {
+      font-size: 11px; color: #2e3350; margin-top: 6px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div style="font-size:20px">🤖</div>
+  <div>
+    <h1>Multi-Agent AI Orchestrator</h1>
+    <div class="subtitle">Select a tab to route your query or talk directly to a specialized agent</div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ── Left Sidebar ── -->
+  <aside>
+    <div class="sidebar-title">Available Agents</div>
+
+    <div class="agent-card active" data-agent="orchestrator" onclick="selectAgent('orchestrator')">
+      <div class="agent-card-header">
+        <span class="agent-dot"></span>
+        <span class="agent-name">Orchestrator</span>
+      </div>
+      <div class="agent-desc">Auto-routes your query to the best agent based on keywords.</div>
+      <div class="agent-keywords">
+        <span class="kw">table</span><span class="kw">schema</span>
+        <span class="kw">sum</span><span class="kw">avg</span><span class="kw">mean</span>
+      </div>
+    </div>
+
+    <div class="agent-card" data-agent="calculator" onclick="selectAgent('calculator')">
+      <div class="agent-card-header">
+        <span class="agent-dot"></span>
+        <span class="agent-name">Calculator Agent</span>
+      </div>
+      <div class="agent-desc">Computes statistics on numeric data.</div>
+      <div class="agent-keywords">
+        <span class="kw">sum</span><span class="kw">avg</span><span class="kw">mean</span>
+        <span class="kw">median</span><span class="kw">mode</span>
+      </div>
+    </div>
+
+    <div class="agent-card" data-agent="data" onclick="selectAgent('data')">
+      <div class="agent-card-header">
+        <span class="agent-dot"></span>
+        <span class="agent-name">Data Agent</span>
+      </div>
+      <div class="agent-desc">Queries tables, schemas, and database records.</div>
+      <div class="agent-keywords">
+        <span class="kw">table</span><span class="kw">schema</span>
+        <span class="kw">data</span><span class="kw">database</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab active" data-tab="orchestrator" onclick="switchTab('orchestrator')">
+        <span class="tab-dot"></span> Orchestrator
+      </div>
+      <div class="tab" data-tab="calculator" onclick="switchTab('calculator')">
+        <span class="tab-dot"></span> Calculator
+      </div>
+      <div class="tab" data-tab="data" onclick="switchTab('data')">
+        <span class="tab-dot"></span> Data
+      </div>
+    </div>
+
+    <!-- Orchestrator Panel -->
+    <div class="panel active" id="panel-orchestrator">
+      <div class="chat" id="chat-orchestrator">
+        <div class="empty-state">
+          <div class="icon">🔀</div>
+          <p>Ask anything — the orchestrator picks the right agent automatically.</p>
+        </div>
+      </div>
+      <div class="input-bar">
+        <form class="input-form" onsubmit="sendMessage(event, 'orchestrator')">
+          <textarea class="query-input" placeholder="e.g. Show me all tables  |  What is the mean of 5, 10, 15?" rows="1"
+            onkeydown="handleKey(event, 'orchestrator')" oninput="autoGrow(this)"></textarea>
+          <button class="send-btn" type="submit">Send</button>
+        </form>
+        <p class="hint">Enter to send · Shift+Enter for new line</p>
+      </div>
+    </div>
+
+    <!-- Calculator Panel -->
+    <div class="panel" id="panel-calculator">
+      <div class="chat" id="chat-calculator">
+        <div class="empty-state">
+          <div class="icon">🧮</div>
+          <p>Ask for sum, avg, mean, median, or mode of numbers.</p>
+        </div>
+      </div>
+      <div class="input-bar">
+        <form class="input-form" onsubmit="sendMessage(event, 'calculator')">
+          <textarea class="query-input" placeholder="e.g. Calculate the median of 3, 7, 9, 12, 21" rows="1"
+            onkeydown="handleKey(event, 'calculator')" oninput="autoGrow(this)"></textarea>
+          <button class="send-btn" type="submit">Send</button>
+        </form>
+        <p class="hint">Enter to send · Shift+Enter for new line</p>
+      </div>
+    </div>
+
+    <!-- Data Panel -->
+    <div class="panel" id="panel-data">
+      <div class="chat" id="chat-data">
+        <div class="empty-state">
+          <div class="icon">🗄️</div>
+          <p>Ask about available tables, schemas, or fetch rows.</p>
+        </div>
+      </div>
+      <div class="input-bar">
+        <form class="input-form" onsubmit="sendMessage(event, 'data')">
+          <textarea class="query-input" placeholder="e.g. What tables are available?  |  Show schema of employees" rows="1"
+            onkeydown="handleKey(event, 'data')" oninput="autoGrow(this)"></textarea>
+          <button class="send-btn" type="submit">Send</button>
+        </form>
+        <p class="hint">Enter to send · Shift+Enter for new line</p>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  const ENDPOINTS = {
+    orchestrator: '/api/query',
+    calculator:   '/api/agents/calculator',
+    data:         '/api/agents/data',
+  };
+
+  const TAG_CLASS = {
+    'Data Agent':       'tag-data',
+    'Calculator Agent': 'tag-calculator',
+    'None':             'tag-none',
+  };
+
+  // ── Tab + sidebar sync ───────────────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t =>
+      t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.panel').forEach(p =>
+      p.classList.toggle('active', p.id === `panel-${name}`));
+    document.querySelectorAll('.agent-card').forEach(c =>
+      c.classList.toggle('active', c.dataset.agent === name));
+  }
+
+  function selectAgent(name) { switchTab(name); }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }
+
+  function handleKey(e, tab) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.target.closest('form').dispatchEvent(new Event('submit'));
+    }
+  }
+
+  function clearEmptyState(chatEl) {
+    const es = chatEl.querySelector('.empty-state');
+    if (es) es.remove();
+  }
+
+  function addMsg(chatEl, role, text, meta) {
+    clearEmptyState(chatEl);
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    av.textContent = role === 'user' ? '🧑' : '🤖';
+
+    const right = document.createElement('div');
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    right.appendChild(bubble);
+
+    if (meta) {
+      const tagClass = TAG_CLASS[meta.agent] ||
+        (meta.agent !== 'None' ? 'tag-orchestrator' : 'tag-none');
+      const m = document.createElement('div');
+      m.className = 'meta';
+      m.innerHTML = `<span class="agent-tag ${tagClass}">${meta.agent}</span><span>${meta.duration_ms} ms</span>`;
+      right.appendChild(m);
+
+      // Steps accordion
+      if (meta.steps && meta.steps.length > 0) {
+        const toggle = document.createElement('div');
+        toggle.className = 'steps-toggle';
+        toggle.innerHTML = `▶ ${meta.steps.length} agent step${meta.steps.length > 1 ? 's' : ''}`;
+
+        const list = document.createElement('div');
+        list.className = 'steps-list';
+        meta.steps.forEach(s => {
+          const item = document.createElement('div');
+          item.className = 'step-item' +
+            (s.includes('Tool call →') ? ' tool-call' :
+             s.includes('Tool result ←') ? ' tool-result' : '');
+          item.textContent = s;
+          list.appendChild(item);
+        });
+
+        toggle.addEventListener('click', () => {
+          const open = list.classList.toggle('open');
+          toggle.innerHTML = `${open ? '▼' : '▶'} ${meta.steps.length} agent step${meta.steps.length > 1 ? 's' : ''}`;
+        });
+
+        right.appendChild(toggle);
+        right.appendChild(list);
+      }
+    }
+
+    div.appendChild(av);
+    div.appendChild(right);
+    chatEl.appendChild(div);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return div;
+  }
+
+  function addTyping(chatEl) {
+    clearEmptyState(chatEl);
+    const div = document.createElement('div');
+    div.className = 'msg ai typing';
+    div.innerHTML = `<div class="avatar">🤖</div>
+      <div><div class="bubble"><div class="dots"><span></span><span></span><span></span></div></div></div>`;
+    chatEl.appendChild(div);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return div;
+  }
+
+  // ── Send ─────────────────────────────────────────────────────────────────
+  async function sendMessage(e, tab) {
+    e.preventDefault();
+    const form    = e.target;
+    const input   = form.querySelector('textarea');
+    const btn     = form.querySelector('button');
+    const chatEl  = document.getElementById(`chat-${tab}`);
+    const query   = input.value.trim();
+    if (!query) return;
+
+    addMsg(chatEl, 'user', query);
+    input.value = '';
+    input.style.height = 'auto';
+    btn.disabled = true;
+
+    const typing = addTyping(chatEl);
+
+    try {
+      const res = await fetch(ENDPOINTS[tab], {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ query }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      typing.remove();
+
+      // For direct agent tabs, use the tab name as agent label
+      const agentLabel = tab === 'orchestrator'
+        ? data.agent
+        : (tab === 'calculator' ? 'Calculator Agent' : 'Data Agent');
+
+      addMsg(chatEl, 'ai', data.response, {
+        agent:       agentLabel,
+        duration_ms: data.duration_ms,
+        steps:       data.steps || [],
+      });
+    } catch (err) {
+      typing.remove();
+      addMsg(chatEl, 'ai', `Error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      input.focus();
+    }
+  }
+</script>
+</body>
+</html>
